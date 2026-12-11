@@ -279,17 +279,25 @@ def test_error_byte_is_not_interpreted_as_start(backend, open_bus, caplog):
 
 
 @pytest.mark.parametrize(
-    ("can_filter", "id_lists"),
+    ("can_filter", "added"),
     [
         # BusABC.set_filters: without "extended" a filter matches both ID types
-        ({"can_id": 0x123, "can_mask": 0x7FF}, [0, 1]),
-        ({"can_id": 0x18FF0000, "can_mask": 0x1FFF0000}, [0, 1]),
-        ({"can_id": 0x123, "can_mask": 0x7FF, "extended": False}, [0]),
-        ({"can_id": 0x18FF0000, "can_mask": 0x1FFF0000, "extended": True}, [1]),
+        ({"can_id": 0x123, "can_mask": 0x7FF}, [(0, 0x246, 0xFFE), (1, 0x246, 0xFFE)]),
+        # no 11-bit ID can match, and the 11-bit list takes 12 bits only
+        ({"can_id": 0x18FF0000, "can_mask": 0x1FFF0000}, [(1, 0x31FE0000, 0x3FFE0000)]),
+        ({"can_id": 0x123, "can_mask": 0x7FF, "extended": False}, [(0, 0x246, 0xFFE)]),
+        (
+            {"can_id": 0x123, "can_mask": 0x1FFFFFFF, "extended": False},
+            [(0, 0x246, 0xFFE)],
+        ),
+        (
+            {"can_id": 0x18FF0000, "can_mask": 0x1FFF0000, "extended": True},
+            [(1, 0x31FE0000, 0x3FFE0000)],
+        ),
     ],
 )
 def test_filter_goes_into_the_id_lists_it_applies_to(
-    backend, open_bus, can_filter, id_lists
+    backend, open_bus, can_filter, added
 ):
     open_bus(can_filters=[can_filter])
     library = backend._canlib
@@ -299,9 +307,8 @@ def test_filter_goes_into_the_id_lists_it_applies_to(
         (extended, constants.CAN_ACC_CODE_NONE, constants.CAN_ACC_MASK_NONE)
         for extended in (0, 1)
     ]
-    added = [call.args[1:] for call in library.canControlAddFilterIds.call_args_list]
-    code, mask = can_filter["can_id"] << 1, can_filter["can_mask"] << 1
-    assert added == [(extended, code, mask) for extended in id_lists]
+    calls = library.canControlAddFilterIds.call_args_list
+    assert [call.args[1:] for call in calls] == added
 
 
 if __name__ == "__main__":

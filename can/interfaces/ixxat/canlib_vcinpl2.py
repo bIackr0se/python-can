@@ -726,8 +726,16 @@ class IXXATBus(BusABC):
                 else:
                     id_lists = [0, 1]
                 for id_list in id_lists:
+                    # Code and mask hold the ID above the RTR bit (bit 0); the
+                    # driver uses ID bits 10..0 or 28..0 and needs the rest 0.
+                    id_bits = 0x1FFFFFFF if id_list else 0x7FF
+                    if code & mask & ~id_bits:
+                        continue  # no identifier of this length can match
                     _canlib.canControlAddFilterIds(
-                        self._control_handle, id_list, code << 1, mask << 1
+                        self._control_handle,
+                        id_list,
+                        (code & id_bits) << 1,
+                        (mask & id_bits) << 1,
                     )
                 log.info("Accepting ID: 0x%X MASK: 0x%X", code, mask)
 
