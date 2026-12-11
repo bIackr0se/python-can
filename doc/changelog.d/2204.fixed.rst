@@ -1,0 +1,1 @@
+Fixed :class:`~can.interfaces.ixxat.IXXATBus` dropping every 29-bit frame when a receive filter has no ``extended`` key: such a filter is now installed in both the 11-bit and the 29-bit ID filter list, as :meth:`~can.BusABC.set_filters` describes.

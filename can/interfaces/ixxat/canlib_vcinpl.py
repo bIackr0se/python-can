@@ -613,10 +613,16 @@ class IXXATBus(BusABC):
                 # Filters define what messages are accepted
                 code = int(can_filter["can_id"])
                 mask = int(can_filter["can_mask"])
-                extended = can_filter.get("extended", False)
-                _canlib.canControlAddFilterIds(
-                    self._control_handle, 1 if extended else 0, code << 1, mask << 1
-                )
+                # A filter without "extended" matches both identifier types
+                # (see BusABC.set_filters), so it goes into both ID filter lists.
+                if "extended" in can_filter:
+                    id_lists = [1 if can_filter["extended"] else 0]
+                else:
+                    id_lists = [0, 1]
+                for id_list in id_lists:
+                    _canlib.canControlAddFilterIds(
+                        self._control_handle, id_list, code << 1, mask << 1
+                    )
                 log.info("Accepting ID: 0x%X MASK: 0x%X", code, mask)
 
         # Start the CAN controller. Messages will be forwarded to the channel

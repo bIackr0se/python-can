@@ -121,7 +121,7 @@ def message(backend, kind, tick=0, first_byte=0, identifier=0):
 def open_bus(monkeypatch, backend):
     buses = []
 
-    def create(startup=(), duration=0.25):
+    def create(startup=(), duration=0.25, **bus_kwargs):
         pending = deque(startup)
         library = Mock()
 
@@ -146,7 +146,7 @@ def open_bus(monkeypatch, backend):
         clock.time.side_effect = [1_790_000_000.0, 1_790_000_000.0 + duration]
         monkeypatch.setattr(backend, "_canlib", library)
         monkeypatch.setattr(backend, "time", clock)
-        bus = backend.IXXATBus(channel=0)
+        bus = backend.IXXATBus(channel=0, **bus_kwargs)
         buses.append(bus)
         return bus, pending
 
@@ -276,6 +276,32 @@ def test_error_byte_is_not_interpreted_as_start(backend, open_bus, caplog):
         1_790_000_001.125, abs=1e-6, rel=0
     )
     assert "CAN bit stuff error" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("can_filter", "id_lists"),
+    [
+        # BusABC.set_filters: without "extended" a filter matches both ID types
+        ({"can_id": 0x123, "can_mask": 0x7FF}, [0, 1]),
+        ({"can_id": 0x18FF0000, "can_mask": 0x1FFF0000}, [0, 1]),
+        ({"can_id": 0x123, "can_mask": 0x7FF, "extended": False}, [0]),
+        ({"can_id": 0x18FF0000, "can_mask": 0x1FFF0000, "extended": True}, [1]),
+    ],
+)
+def test_filter_goes_into_the_id_lists_it_applies_to(
+    backend, open_bus, can_filter, id_lists
+):
+    open_bus(can_filters=[can_filter])
+    library = backend._canlib
+    # Both acceptance filters start closed, so only registered IDs pass.
+    closed = [call.args[1:] for call in library.canControlSetAccFilter.call_args_list]
+    assert closed == [
+        (extended, constants.CAN_ACC_CODE_NONE, constants.CAN_ACC_MASK_NONE)
+        for extended in (0, 1)
+    ]
+    added = [call.args[1:] for call in library.canControlAddFilterIds.call_args_list]
+    code, mask = can_filter["can_id"] << 1, can_filter["can_mask"] << 1
+    assert added == [(extended, code, mask) for extended in id_lists]
 
 
 if __name__ == "__main__":
